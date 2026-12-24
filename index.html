@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Versickerungs-Rechner (Mulde)</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 980px; margin: 2rem auto; padding: 0 1rem; color: #1d1d1d; line-height: 1.45; }
+  h1 { font-size: 1.5rem; } h2 { font-size: 1.15rem; margin-top: 2rem; border-bottom: 1px solid #ccc; padding-bottom: .2rem; }
+  table { border-collapse: collapse; width: 100%; margin: .5rem 0; }
+  th, td { border: 1px solid #ccc; padding: .3rem .45rem; text-align: right; }
+  th { background: #f2f2f2; } td.l, th.l { text-align: left; }
+  input { width: 7rem; padding: .15rem .3rem; font: inherit; text-align: right; }
+  input.name { width: 12rem; text-align: left; }
+  .note { background: #fff7e0; border-left: 4px solid #e0a800; padding: .5rem .8rem; margin: .8rem 0; }
+  .ok { color: #11733a; font-weight: 600; } .bad { color: #b3261e; font-weight: 600; }
+  .max { background: #e7f1ff; font-weight: 600; }
+  .formula { font-family: Consolas, monospace; background: #f6f6f6; padding: .5rem .8rem; white-space: pre-wrap; }
+  button { font: inherit; padding: .25rem .7rem; margin: .2rem .3rem .2rem 0; cursor: pointer; }
+  .small { font-size: .9rem; color: #555; }
+</style>
+</head>
+<body>
+<h1>Versickerungs-Rechner: Muldenversickerung</h1>
+<p>Bemessung des erforderlichen Muldenvolumens nach dem Rechenansatz für Versickerungsmulden im Arbeitsblatt
+DWA-A 138, Ausgabe April 2005. Alle Werte sind änderbar, der Rechenweg wird unten vollständig angezeigt.</p>
+
+<div class="note">
+  <b>Wichtig:</b> Dieses Werkzeug enthält <b>keine</b> Normwerte. Regenspenden (KOSTRA-DWD für den Standort),
+  Abflussbeiwerte, den k<sub>f</sub>-Wert (Versuch / Bodengutachten) und den Zuschlagsfaktor f<sub>Z</sub> musst du selbst
+  aus dem gültigen Regelwerk, dem Gutachten bzw. den Vorgaben der Behörde eintragen.
+  „Beispiel laden“ füllt <b>erfundene Übungszahlen</b> ein, nur um den Rechenweg zu zeigen.
+</div>
+<div class="note">
+  <b>Ältere Ausgabe:</b> Das Arbeitsblatt von 2005 wurde im Oktober 2024 durch <b>DWA-A 138-1</b> ersetzt. Dieser Rechner
+  bildet die neue Ausgabe <b>nicht</b> ab. Er eignet sich zum Lernen, Nachrechnen und Vergleichen älterer Bemessungen.
+  In Österreich gelten eigene Regelwerke. Welches Regelwerk gilt, sagt die Behörde.
+</div>
+<button id="example">Beispiel laden (Übungszahlen)</button>
+<button id="clear">Alles leeren</button>
+
+<h2>1. Angeschlossene Flächen</h2>
+<p class="small">A<sub>E</sub> = Einzugsfläche, ψ<sub>m</sub> = mittlerer Abflussbeiwert der Fläche (aus Regelwerk/Vorgabe).</p>
+<table id="areas">
+  <thead><tr><th class="l">Fläche</th><th>A<sub>E</sub> [m²]</th><th>ψ<sub>m</sub> [–]</th><th>A<sub>u</sub> = A<sub>E</sub>·ψ<sub>m</sub> [m²]</th><th></th></tr></thead>
+  <tbody></tbody>
+  <tfoot><tr><td class="l"><b>Summe A<sub>u</sub></b></td><td></td><td></td><td id="sumAu">–</td><td></td></tr></tfoot>
+</table>
+<button id="addArea">+ Fläche</button>
+
+<h2>2. Mulde und Boden</h2>
+<table>
+  <tr><td class="l">Versickerungsfläche der Mulde A<sub>s</sub> [m²]</td><td><input id="As" type="number" step="any"></td></tr>
+  <tr><td class="l">Durchlässigkeitsbeiwert k<sub>f</sub> [m/s] (z. B. 1e-5)</td><td><input id="kf" type="text"></td></tr>
+  <tr><td class="l">Zuschlagsfaktor f<sub>Z</sub> [–]</td><td><input id="fZ" type="number" step="any"></td></tr>
+  <tr><td class="l">Prüfwert maximale Entleerungszeit [h] (aus Regelwerk/Vorgabe)</td><td><input id="tmax" type="number" step="any"></td></tr>
+</table>
+<p class="small">Die Versickerung über die Muldensohle wird im Ansatz mit k<sub>f</sub>/2 gerechnet (ungesättigte Zone).
+Ob der k<sub>f</sub>-Wert im zulässigen Bereich für eine Versickerung liegt, bitte im Regelwerk prüfen.</p>
+
+<h2>3. Bemessungsregen (KOSTRA-DWD des Standorts)</h2>
+<p class="small">Für die gewählte Häufigkeit (Jährlichkeit) je Dauerstufe D die Regenspende r<sub>D(n)</sub> in l/(s·ha) eintragen.
+Leere Zeilen werden übersprungen.</p>
+<table id="rain">
+  <thead><tr><th>D [min]</th><th>r<sub>D(n)</sub> [l/(s·ha)]</th><th>V(D) [m³]</th></tr></thead>
+  <tbody></tbody>
+</table>
+<button id="addRain">+ Dauerstufe</button>
+
+<h2>4. Ergebnis</h2>
+<div id="result"><p>Noch nicht genug Werte eingetragen.</p></div>
+
+<h2>5. Rechenweg</h2>
+<div class="formula">V(D) = [ (A_u + A_s) · 10⁻⁷ · r_D(n) − A_s · k_f / 2 ] · D · 60 · f_Z
+
+A_u, A_s in m², r_D(n) in l/(s·ha), k_f in m/s, D in min, V in m³
+10⁻⁷ rechnet l/(s·ha) in m³/(s·m²) um   (1 l = 10⁻³ m³, 1 ha = 10⁴ m²)
+· 60 rechnet die Dauer von Minuten in Sekunden um
+Maßgebend ist das größte V(D) über alle Dauerstufen.
+
+Entleerungszeit  t_E = V / (A_s · k_f / 2)   in s, geteilt durch 3600 ergibt h</div>
+<div id="steps"></div>
+
+<p class="small">Grenzen dieses Werkzeugs: nur Muldenversickerung ohne Drosselabfluss, keine Grundwasser- oder
+Abstandsprüfung, keine Stoffbewertung. Ergebnis ersetzt keine Prüfung durch Fachplanung und Behörde. <a href="https://github.com/thoresenleo/versickerung">Quellcode</a>, MIT-Lizenz.</p>
+
+<script>
+const DEFAULT_DURATIONS = [5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 360, 540, 720, 1080, 1440, 2880, 4320];
+const $ = (id) => document.getElementById(id);
+const num = (v) => { const x = Number(String(v).replace(',', '.').trim()); return String(v).trim() === '' || !isFinite(x) ? null : x; };
+const fmt = (x, d = 2) => x === null || !isFinite(x) ? '–' : x.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+
+function addArea(name = '', ae = '', psi = '') {
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td class="l"><input class="name" value="${name}"></td><td><input type="number" step="any" value="${ae}"></td>` +
+    `<td><input type="number" step="any" value="${psi}"></td><td class="au">–</td><td><button title="Zeile entfernen">×</button></td>`;
+  tr.querySelector('button').onclick = () => { tr.remove(); calc(); };
+  tr.querySelectorAll('input').forEach((i) => (i.oninput = calc));
+  $('areas').tBodies[0].appendChild(tr);
+}
+function addRain(d = '', r = '') {
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td><input type="number" step="any" value="${d}"></td><td><input type="number" step="any" value="${r}"></td><td class="v">–</td>`;
+  tr.querySelectorAll('input').forEach((i) => (i.oninput = calc));
+  $('rain').tBodies[0].appendChild(tr);
+}
+
+function calc() {
+  let Au = 0, anyArea = false;
+  for (const tr of $('areas').tBodies[0].rows) {
+    const [, ae, psi] = [...tr.querySelectorAll('input')].map((i) => num(i.value));
+    const au = ae !== null && psi !== null ? ae * psi : null;
+    tr.querySelector('.au').textContent = fmt(au);
+    if (au !== null) { Au += au; anyArea = true; }
+  }
+  $('sumAu').textContent = anyArea ? fmt(Au) : '–';
+  const As = num($('As').value), kf = num($('kf').value), fZ = num($('fZ').value), tmax = num($('tmax').value);
+  const rows = [];
+  for (const tr of $('rain').tBodies[0].rows) {
+    const [D, r] = [...tr.querySelectorAll('input')].map((i) => num(i.value));
+    tr.classList.remove('max');
+    const cell = tr.querySelector('.v');
+    if (!anyArea || As === null || kf === null || fZ === null || D === null || r === null) { cell.textContent = '–'; continue; }
+    const inflow = (Au + As) * 1e-7 * r;   // m³/s
+    const outflow = As * kf / 2;           // m³/s
+    const V = (inflow - outflow) * D * 60 * fZ;
+    cell.textContent = fmt(V);
+    rows.push({ tr, D, r, inflow, outflow, V });
+  }
+  if (!rows.length) {
+    $('result').innerHTML = '<p>Noch nicht genug Werte eingetragen (Flächen, A<sub>s</sub>, k<sub>f</sub>, f<sub>Z</sub> und mindestens eine Dauerstufe).</p>';
+    $('steps').innerHTML = '';
+    return;
+  }
+  const m = rows.reduce((a, b) => (b.V > a.V ? b : a));
+  m.tr.classList.add('max');
+  const Vreq = Math.max(0, m.V);
+  const tE = m.outflow > 0 ? Vreq / m.outflow / 3600 : null;
+  let check = '';
+  if (tmax !== null && tE !== null) check = tE <= tmax
+    ? `<span class="ok">Entleerungszeit ${fmt(tE, 1)} h ≤ ${fmt(tmax, 1)} h: erfüllt.</span>`
+    : `<span class="bad">Entleerungszeit ${fmt(tE, 1)} h > ${fmt(tmax, 1)} h: nicht erfüllt, A<sub>s</sub> vergrößern oder Konzept prüfen.</span>`;
+  $('result').innerHTML =
+    `<p><b>Erforderliches Muldenvolumen V = ${fmt(Vreq)} m³</b> (maßgebende Dauerstufe D = ${m.D} min).</p>` +
+    `<p>Mittlere Einstauhöhe z = V / A<sub>s</sub> = ${fmt(Vreq / As, 3)} m.</p>` +
+    (m.V <= 0 ? '<p>Die Versickerung ist in jeder Dauerstufe größer als der Zufluss: rechnerisch ist kein Speichervolumen nötig.</p>' : '') +
+    (tE !== null ? `<p>Entleerungszeit t<sub>E</sub> = ${fmt(tE, 1)} h. ${check}</p>` : '');
+  $('steps').innerHTML =
+    `<p>Maßgebende Dauerstufe D = ${m.D} min, r<sub>D(n)</sub> = ${fmt(m.r, 1)} l/(s·ha):</p><div class="formula">` +
+    `A_u = ${fmt(Au)} m²,  A_s = ${fmt(As)} m²,  k_f = ${kf.toExponential(2)} m/s,  f_Z = ${fmt(fZ)}\n\n` +
+    `Zufluss   (A_u + A_s) · 10⁻⁷ · r = (${fmt(Au)} + ${fmt(As)}) · 10⁻⁷ · ${fmt(m.r, 1)} = ${m.inflow.toExponential(4)} m³/s\n` +
+    `Versickerung  A_s · k_f / 2 = ${fmt(As)} · ${kf.toExponential(2)} / 2 = ${m.outflow.toExponential(4)} m³/s\n` +
+    `Differenz  = ${(m.inflow - m.outflow).toExponential(4)} m³/s\n` +
+    `V = Differenz · D · 60 · f_Z = ${(m.inflow - m.outflow).toExponential(4)} · ${m.D} · 60 · ${fmt(fZ)} = ${fmt(m.V)} m³` +
+    (tE !== null ? `\n\nt_E = V / (A_s · k_f / 2) = ${fmt(Vreq)} / ${m.outflow.toExponential(4)} = ${fmt(Vreq / m.outflow, 0)} s = ${fmt(tE, 1)} h` : '') +
+    `</div>`;
+}
+
+function clearAll() {
+  $('areas').tBodies[0].innerHTML = '';
+  $('rain').tBodies[0].innerHTML = '';
+  ['As', 'kf', 'fZ', 'tmax'].forEach((id) => ($(id).value = ''));
+  addArea();
+  DEFAULT_DURATIONS.forEach((d) => addRain(d, ''));
+  calc();
+}
+// Erfundene Übungszahlen: nur zum Zeigen des Rechenwegs, keine Norm- oder Standortwerte.
+function example() {
+  clearAll();
+  $('areas').tBodies[0].innerHTML = '';
+  addArea('Dach (Übung)', 200, 0.9);
+  addArea('Hoffläche (Übung)', 150, 0.6);
+  $('As').value = 40; $('kf').value = '2e-5'; $('fZ').value = 1.2; $('tmax').value = 24;
+  const r = [300, 200, 160, 130, 100, 75, 60, 45, 36, 27, 22, 16, 12, 10, 7.5, 6, 3.5, 2.6];
+  [...$('rain').tBodies[0].rows].forEach((tr, i) => (tr.querySelectorAll('input')[1].value = r[i]));
+  calc();
+}
+['As', 'kf', 'fZ', 'tmax'].forEach((id) => ($(id).oninput = calc));
+$('addArea').onclick = () => addArea();
+$('addRain').onclick = () => addRain();
+$('example').onclick = example;
+$('clear').onclick = clearAll;
+clearAll();
+</script>
+</body>
+</html>
