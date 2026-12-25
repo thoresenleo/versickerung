@@ -18,6 +18,20 @@
   .formula { font-family: Consolas, monospace; background: #f6f6f6; padding: .5rem .8rem; white-space: pre-wrap; }
   button { font: inherit; padding: .25rem .7rem; margin: .2rem .3rem .2rem 0; cursor: pointer; }
   .small { font-size: .9rem; color: #555; }
+  textarea { width: 100%; box-sizing: border-box; font: .9rem Consolas, monospace; }
+  select { font: inherit; } summary { cursor: pointer; font-weight: 600; }
+  details { border: 1px solid #ccc; padding: .5rem .8rem; margin: .6rem 0; }
+  #chart svg { width: 100%; height: auto; max-width: 720px; display: block; margin-top: .8rem; }
+  #chart text { font: 12px system-ui, sans-serif; fill: #444; }
+  @media (max-width: 600px) {
+    body { margin: 1rem auto; padding: 0 .7rem; } input { width: 100%; min-width: 3.2rem; box-sizing: border-box; } input.name { width: 100%; }
+    th, td { padding: .3rem .25rem; } td input { width: 100%; } #areas td.l { width: 34%; } td:has(> input) { min-width: 4rem; }
+    .formula { font-size: .82rem; overflow-wrap: anywhere; }
+  }
+  @media print {
+    body { margin: 0; max-width: none; font-size: 10.5pt; } button, .noprint { display: none !important; }
+    input { border: 0; } h2 { break-after: avoid; } .formula, #chart, tr { break-inside: avoid; }
+  }
 </style>
 </head>
 <body>
@@ -38,6 +52,10 @@ DWA-A 138, Ausgabe April 2005. Alle Werte sind änderbar, der Rechenweg wird unt
 </div>
 <button id="example">Beispiel laden (Übungszahlen)</button>
 <button id="clear">Alles leeren</button>
+<button id="share">Link mit diesen Werten kopieren</button>
+<button id="print">Drucken / PDF</button>
+<span id="shareInfo" class="small" role="status"></span>
+<p class="small noprint">Deine Eingaben bleiben in diesem Browser gespeichert. Der Link enthält die Werte selbst, es wird nichts hochgeladen.</p>
 
 <h2>1. Angeschlossene Flächen</h2>
 <p class="small">A<sub>E</sub> = Einzugsfläche, ψ<sub>m</sub> = mittlerer Abflussbeiwert der Fläche (aus Regelwerk/Vorgabe).</p>
@@ -50,15 +68,30 @@ DWA-A 138, Ausgabe April 2005. Alle Werte sind änderbar, der Rechenweg wird unt
 
 <h2>2. Mulde und Boden</h2>
 <table>
-  <tr><td class="l">Versickerungsfläche der Mulde A<sub>s</sub> [m²]</td><td><input id="As" type="number" step="any"></td></tr>
+  <tr><td class="l">Versickerungsfläche der Mulde A<sub>s</sub> [m²]</td><td><input id="As" inputmode="decimal"></td></tr>
   <tr><td class="l">Durchlässigkeitsbeiwert k<sub>f</sub> [m/s] (z. B. 1e-5)</td><td><input id="kf" type="text"></td></tr>
-  <tr><td class="l">Zuschlagsfaktor f<sub>Z</sub> [–]</td><td><input id="fZ" type="number" step="any"></td></tr>
-  <tr><td class="l">Prüfwert maximale Entleerungszeit [h] (aus Regelwerk/Vorgabe)</td><td><input id="tmax" type="number" step="any"></td></tr>
+  <tr><td class="l">Zuschlagsfaktor f<sub>Z</sub> [–]</td><td><input id="fZ" inputmode="decimal"></td></tr>
+  <tr><td class="l">Prüfwert maximale Entleerungszeit [h] (aus Regelwerk/Vorgabe)</td><td><input id="tmax" inputmode="decimal"></td></tr>
+  <tr><td class="l">Prüfwert maximale Einstauhöhe [m] (freiwillig, z.&nbsp;B. geplante Muldentiefe)</td><td><input id="zmax" inputmode="decimal"></td></tr>
 </table>
 <p class="small">Die Versickerung über die Muldensohle wird im Ansatz mit k<sub>f</sub>/2 gerechnet (ungesättigte Zone).
 Ob der k<sub>f</sub>-Wert im zulässigen Bereich für eine Versickerung liegt, bitte im Regelwerk prüfen.</p>
 
-<h2>3. Bemessungsregen (KOSTRA-DWD des Standorts)</h2>
+<div id="warnings" role="status"></div>
+
+<h2>3. Bemessungsregen des Standorts</h2>
+<p class="small">Österreich: Bemessungsniederschlag von <a href="https://ehyd.gv.at" target="_blank" rel="noopener">ehyd.gv.at</a> (in mm).
+Deutschland: KOSTRA-DWD (in l/(s·ha) oder mm).</p>
+<details class="noprint" id="paste">
+  <summary>Ganze Tabelle einfügen statt abtippen</summary>
+  <p class="small">Tabelle in Excel, im PDF oder auf der Webseite markieren, kopieren und hier einfügen. Erste Spalte: Dauerstufe
+  (5, 5 min, 1 h, 2 Tage). Danach eine oder mehrere Spalten, eine je Jährlichkeit.</p>
+  <textarea id="rainText" rows="6" aria-label="Regendaten einfügen" placeholder="5 Minuten&#9;8,1&#9;10,2&#10;10 Minuten&#9;12,0&#9;15,3"></textarea>
+  <p><label>Werte sind <select id="rainUnit"><option value="mm">Regenhöhe in mm (eHYD)</option><option value="r">Regenspende in l/(s·ha)</option></select></label>
+  <label>Spalte <select id="rainColumn"></select></label>
+  <button id="rainApply">In die Tabelle übernehmen</button></p>
+  <p class="small" id="rainInfo" role="status"></p>
+</details>
 <p class="small">Für die gewählte Häufigkeit (Jährlichkeit) je Dauerstufe D die Regenspende r<sub>D(n)</sub> in l/(s·ha) eintragen.
 Leere Zeilen werden übersprungen.</p>
 <table id="rain">
@@ -69,6 +102,8 @@ Leere Zeilen werden übersprungen.</p>
 
 <h2>4. Ergebnis</h2>
 <div id="result"><p>Noch nicht genug Werte eingetragen.</p></div>
+
+<div id="chart"></div>
 
 <h2>5. Rechenweg</h2>
 <div class="formula">V(D) = [ (A_u + A_s) · 10⁻⁷ · r_D(n) − A_s · k_f / 2 ] · D · 60 · f_Z
@@ -84,23 +119,121 @@ Entleerungszeit  t_E = V / (A_s · k_f / 2)   in s, geteilt durch 3600 ergibt h<
 <p class="small">Grenzen dieses Werkzeugs: nur Muldenversickerung ohne Drosselabfluss, keine Grundwasser- oder
 Abstandsprüfung, keine Stoffbewertung. Ergebnis ersetzt keine Prüfung durch Fachplanung und Behörde. <a href="https://github.com/thoresenleo/versickerung">Quellcode</a>, MIT-Lizenz.</p>
 
+<script id="core">
+// Rechenkern ohne Oberfläche, wird auch von tests/core.test.mjs geprüft.
+const Core = (() => {
+  // "1.234,5", "1234.5", "2e-5" und "2,5e-5" lesen; leer oder unlesbar ergibt null
+  function num(v) {
+    let t = String(v ?? '').trim().replace(/\s/g, '');
+    if (t === '') return null;
+    if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+    const x = Number(t);
+    return Number.isFinite(x) ? x : null;
+  }
+
+  const spendeFromHeight = (mm, minutes) => mm * 1e4 / (minutes * 60); // mm = l/m², 1 ha = 10⁴ m²
+
+  function dimension({ Au, As, kf, fZ, rain }) {
+    const outflow = As * kf / 2; // m³/s
+    const rows = rain.map(({ D, r }) => {
+      const inflow = (Au + As) * 1e-7 * r; // m³/s
+      return { D, r, inflow, outflow, V: (inflow - outflow) * D * 60 * fZ };
+    });
+    if (!rows.length) return null;
+    const max = rows.reduce((a, b) => (b.V > a.V ? b : a));
+    const V = Math.max(0, max.V);
+    return { rows, max, V, outflow, z: As > 0 ? V / As : null, tE: outflow > 0 ? V / outflow / 3600 : null };
+  }
+
+  // kleinste Versickerungsfläche, die Einstauhöhe und Entleerungszeit einhält
+  function smallestArea(input, { zmax, tmax }) {
+    if (zmax === null && tmax === null) return null;
+    const ok = (As) => {
+      const d = dimension({ ...input, As });
+      return (zmax === null || d.z <= zmax) && (tmax === null || (d.tE !== null && d.tE <= tmax));
+    };
+    let high = 1;
+    while (!ok(high)) { high *= 2; if (high > 1e6) return null; }
+    let low = 0;
+    for (let i = 0; i < 60; i++) { const mid = (low + high) / 2; if (ok(mid)) high = mid; else low = mid; }
+    return Math.ceil(high * 10 - 1e-6) / 10;
+  }
+
+  // "5", "5 min", "15 Minuten", "1 h", "2 Stunden", "1 d", "3 Tage" in Minuten
+  function duration(text) {
+    const m = /^\s*(\d+(?:[.,]\d+)?)\s*(min(?:uten?)?|h|std\.?|stunden?|d|tage?)?\.?\s*$/i.exec(text);
+    if (!m) return null;
+    const unit = (m[2] || 'min').toLowerCase();
+    const factor = unit.startsWith('min') ? 1 : /^(h|s)/.test(unit) ? 60 : 1440;
+    return Number(m[1].replace(',', '.')) * factor;
+  }
+
+  // Tabelle aus eHYD, KOSTRA oder Excel: erste Spalte Dauerstufe, danach eine Spalte je Jährlichkeit.
+  // Ergebnis: { columns: ['1', '2', ...], rows: [{ D, values: [..] }], skipped }
+  function parseRain(text) {
+    const lines = text.split(/\r?\n/).filter((l) => l.trim());
+    const tab = lines.some((l) => l.includes('\t'));
+    const semi = !tab && lines.some((l) => l.includes(';'));
+    const split = (line) => {
+      if (tab) return line.split('\t').map((c) => c.trim());
+      if (semi) return line.split(';').map((c) => c.trim());
+      // nur Leerzeichen: "15 Minuten 9,1 11,8" darf die Einheit nicht abtrennen
+      const m = /^\s*(\d+(?:[.,]\d+)?\s*(?:min(?:uten?)?|h|std\.?|stunden?|d|tage?)?)\s+(.*)$/i.exec(line);
+      return m ? [m[1], ...m[2].trim().split(/\s+/)] : line.trim().split(/\s+/);
+    };
+    let header = null, skipped = 0;
+    const rows = [];
+    for (const line of lines) {
+      const [first, ...rest] = split(line);
+      const D = duration(first);
+      const values = rest.map(num);
+      while (values.length && values.at(-1) === null) values.pop();
+      if (D === null || D <= 0 || !values.some((v) => v !== null)) {
+        const heads = rest.map((c) => num(c.replace(/[^\d.,]/g, '')));
+        if (!rows.length && heads.length && heads.every((h) => h !== null)) header = heads.map(String);
+        else skipped++;
+        continue;
+      }
+      rows.push({ D, values });
+    }
+    const width = Math.max(0, ...rows.map((r) => r.values.length));
+    const columns = Array.from({ length: width }, (_, i) => header?.length === width ? header[i] : null);
+    return { columns, rows, skipped };
+  }
+
+  const encode = (state) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(state))))
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  function decode(text) {
+    try {
+      const raw = atob(text.replace(/-/g, '+').replace(/_/g, '/'));
+      const state = JSON.parse(new TextDecoder().decode(Uint8Array.from(raw, (c) => c.charCodeAt(0))));
+      return state && Array.isArray(state.areas) && Array.isArray(state.rain) ? state : null;
+    } catch { return null; }
+  }
+  return { num, spendeFromHeight, dimension, smallestArea, duration, parseRain, encode, decode };
+})();
+</script>
+
 <script>
+const { num } = Core;
 const DEFAULT_DURATIONS = [5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 360, 540, 720, 1080, 1440, 2880, 4320];
 const $ = (id) => document.getElementById(id);
-const num = (v) => { const x = Number(String(v).replace(',', '.').trim()); return String(v).trim() === '' || !isFinite(x) ? null : x; };
 const fmt = (x, d = 2) => x === null || !isFinite(x) ? '–' : x.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 
 function addArea(name = '', ae = '', psi = '') {
   const tr = document.createElement('tr');
-  tr.innerHTML = `<td class="l"><input class="name" value="${name}"></td><td><input type="number" step="any" value="${ae}"></td>` +
-    `<td><input type="number" step="any" value="${psi}"></td><td class="au">–</td><td><button title="Zeile entfernen">×</button></td>`;
+  tr.innerHTML = `<td class="l"><input class="name" aria-label="Name der Fläche"></td><td><input inputmode="decimal" aria-label="Einzugsfläche in m²"></td>` +
+    `<td><input inputmode="decimal" aria-label="Abflussbeiwert"></td><td class="au">–</td><td class="noprint"><button title="Zeile entfernen" aria-label="Zeile entfernen">×</button></td>`;
+  // Werte als Eigenschaft setzen, nie als HTML: sie können aus einem Link kommen
+  [name, ae, psi].forEach((v, i) => (tr.querySelectorAll('input')[i].value = v));
   tr.querySelector('button').onclick = () => { tr.remove(); calc(); };
   tr.querySelectorAll('input').forEach((i) => (i.oninput = calc));
   $('areas').tBodies[0].appendChild(tr);
 }
 function addRain(d = '', r = '') {
   const tr = document.createElement('tr');
-  tr.innerHTML = `<td><input type="number" step="any" value="${d}"></td><td><input type="number" step="any" value="${r}"></td><td class="v">–</td>`;
+  tr.innerHTML = `<td><input inputmode="decimal" aria-label="Dauerstufe in Minuten"></td><td><input inputmode="decimal" aria-label="Regenspende"></td><td class="v">–</td>`;
+  [d, r].forEach((v, i) => (tr.querySelectorAll('input')[i].value = v));
   tr.querySelectorAll('input').forEach((i) => (i.oninput = calc));
   $('rain').tBodies[0].appendChild(tr);
 }
@@ -115,36 +248,44 @@ function calc() {
   }
   $('sumAu').textContent = anyArea ? fmt(Au) : '–';
   const As = num($('As').value), kf = num($('kf').value), fZ = num($('fZ').value), tmax = num($('tmax').value);
-  const rows = [];
+  const zmax = num($('zmax').value);
+  save();
+  const rain = [], trs = [];
   for (const tr of $('rain').tBodies[0].rows) {
     const [D, r] = [...tr.querySelectorAll('input')].map((i) => num(i.value));
     tr.classList.remove('max');
-    const cell = tr.querySelector('.v');
-    if (!anyArea || As === null || kf === null || fZ === null || D === null || r === null) { cell.textContent = '–'; continue; }
-    const inflow = (Au + As) * 1e-7 * r;   // m³/s
-    const outflow = As * kf / 2;           // m³/s
-    const V = (inflow - outflow) * D * 60 * fZ;
-    cell.textContent = fmt(V);
-    rows.push({ tr, D, r, inflow, outflow, V });
+    tr.querySelector('.v').textContent = '–';
+    if (D !== null && D > 0 && r !== null) { rain.push({ D, r }); trs.push(tr); }
   }
-  if (!rows.length) {
+  showWarnings({ As, kf, fZ });
+  const ready = anyArea && As > 0 && kf !== null && kf >= 0 && fZ !== null && rain.length;
+  if (!ready) {
     $('result').innerHTML = '<p>Noch nicht genug Werte eingetragen (Flächen, A<sub>s</sub>, k<sub>f</sub>, f<sub>Z</sub> und mindestens eine Dauerstufe).</p>';
     $('steps').innerHTML = '';
+    $('chart').innerHTML = '';
     return;
   }
-  const m = rows.reduce((a, b) => (b.V > a.V ? b : a));
-  m.tr.classList.add('max');
-  const Vreq = Math.max(0, m.V);
-  const tE = m.outflow > 0 ? Vreq / m.outflow / 3600 : null;
+  const res = Core.dimension({ Au, As, kf, fZ, rain });
+  res.rows.forEach((row, i) => (trs[i].querySelector('.v').textContent = fmt(row.V)));
+  const m = res.max, Vreq = res.V, tE = res.tE;
+  trs[res.rows.indexOf(m)].classList.add('max');
   let check = '';
   if (tmax !== null && tE !== null) check = tE <= tmax
-    ? `<span class="ok">Entleerungszeit ${fmt(tE, 1)} h ≤ ${fmt(tmax, 1)} h: erfüllt.</span>`
-    : `<span class="bad">Entleerungszeit ${fmt(tE, 1)} h > ${fmt(tmax, 1)} h: nicht erfüllt, A<sub>s</sub> vergrößern oder Konzept prüfen.</span>`;
+    ? `<span class="ok">≤ ${fmt(tmax, 1)} h: erfüllt.</span>`
+    : `<span class="bad">&gt; ${fmt(tmax, 1)} h: nicht erfüllt.</span>`;
+  const checkZ = zmax === null ? '' : res.z <= zmax
+    ? `<span class="ok">≤ ${fmt(zmax)} m: erfüllt.</span>`
+    : `<span class="bad">&gt; ${fmt(zmax)} m: nicht erfüllt.</span>`;
+  const failed = (tmax !== null && tE !== null && tE > tmax) || (zmax !== null && res.z > zmax);
+  const better = failed ? Core.smallestArea({ Au, kf, fZ, rain }, { zmax, tmax }) : null;
   $('result').innerHTML =
     `<p><b>Erforderliches Muldenvolumen V = ${fmt(Vreq)} m³</b> (maßgebende Dauerstufe D = ${m.D} min).</p>` +
-    `<p>Mittlere Einstauhöhe z = V / A<sub>s</sub> = ${fmt(Vreq / As, 3)} m.</p>` +
+    `<p>Mittlere Einstauhöhe z = V / A<sub>s</sub> = ${fmt(res.z, 3)} m. ${checkZ}</p>` +
     (m.V <= 0 ? '<p>Die Versickerung ist in jeder Dauerstufe größer als der Zufluss: rechnerisch ist kein Speichervolumen nötig.</p>' : '') +
-    (tE !== null ? `<p>Entleerungszeit t<sub>E</sub> = ${fmt(tE, 1)} h. ${check}</p>` : '');
+    (tE !== null ? `<p>Entleerungszeit t<sub>E</sub> = ${fmt(tE, 1)} h. ${check}</p>` : '') +
+    (failed ? `<p>${better !== null ? `Eingehalten wäre alles ab etwa <b>A<sub>s</sub> = ${fmt(better, 1)} m²</b>. <button id="useArea" class="noprint">Übernehmen</button>` : 'Auch mit einer größeren Mulde nicht einzuhalten: Konzept prüfen.'}</p>` : '');
+  if (better !== null) $('useArea').onclick = () => { $('As').value = String(better).replace('.', ','); calc(); };
+  drawChart(res);
   $('steps').innerHTML =
     `<p>Maßgebende Dauerstufe D = ${m.D} min, r<sub>D(n)</sub> = ${fmt(m.r, 1)} l/(s·ha):</p><div class="formula">` +
     `A_u = ${fmt(Au)} m²,  A_s = ${fmt(As)} m²,  k_f = ${kf.toExponential(2)} m/s,  f_Z = ${fmt(fZ)}\n\n` +
@@ -156,10 +297,96 @@ function calc() {
     `</div>`;
 }
 
+function showWarnings({ As, kf, fZ }) {
+  const list = [];
+  for (const tr of $('areas').tBodies[0].rows) {
+    const [name, ae, psi] = [...tr.querySelectorAll('input')].map((i) => i.value);
+    if (num(psi) > 1 || num(psi) < 0) list.push(`Abflussbeiwert ${psi} bei „${name || 'Fläche'}“: üblich ist 0 bis 1.`);
+    if (num(ae) < 0) list.push(`Fläche „${name || 'ohne Namen'}“ ist negativ.`);
+  }
+  if (As !== null && As <= 0) list.push('Die Versickerungsfläche muss größer als 0 sein.');
+  if (kf !== null && kf > 0.1) list.push('Der k_f-Wert ist sehr groß. Ist er in m/s eingetragen (z. B. 1e-5)?');
+  if (kf !== null && kf < 0) list.push('Der k_f-Wert darf nicht negativ sein. Fehlt das e (1e-5)?');
+  if (fZ !== null && fZ < 1) list.push('Ein Zuschlagsfaktor unter 1 verkleinert das Volumen. Absicht?');
+  $('warnings').replaceChildren(...list.map((text) => {
+    const div = document.createElement('div');
+    div.className = 'note';
+    div.textContent = text;
+    return div;
+  }));
+}
+
+function drawChart(res) {
+  const rows = [...res.rows].sort((a, b) => a.D - b.D);
+  if (rows.length < 2 || res.V <= 0) { $('chart').innerHTML = ''; return; }
+  const W = 720, H = 250, L = 52, R = 14, T = 22, B = 40;
+  const lo = Math.log(rows[0].D), hi = Math.log(rows.at(-1).D);
+  const x = (D) => L + (W - L - R) * (hi > lo ? (Math.log(D) - lo) / (hi - lo) : 0.5);
+  const y = (V) => T + (H - T - B) * (1 - Math.max(0, V) / (res.V * 1.12));
+  const points = rows.map((r) => `${x(r.D).toFixed(1)},${y(r.V).toFixed(1)}`).join(' ');
+  const label = (D) => D < 60 ? `${D} min` : D < 1440 ? `${+(D / 60).toFixed(1)} h` : `${+(D / 1440).toFixed(1)} d`;
+  let last = -99;
+  const ticks = rows.filter((r) => { const ok = x(r.D) - last > 48; if (ok) last = x(r.D); return ok; });
+  const mx = x(res.max.D), anchor = mx > W - 160 ? 'end' : 'start';
+  $('chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Volumen je Dauerstufe, Größtwert ${fmt(res.V)} m³ bei ${label(res.max.D)}">` +
+    [0, 0.5, 1].map((f) => `<line x1="${L}" x2="${W - R}" y1="${y(res.V * f)}" y2="${y(res.V * f)}" stroke="#ddd"/>` +
+      `<text x="${L - 6}" y="${y(res.V * f) + 4}" text-anchor="end">${fmt(res.V * f, 1)}</text>`).join('') +
+    ticks.map((r) => `<text x="${x(r.D)}" y="${H - B + 18}" text-anchor="middle">${label(r.D)}</text>`).join('') +
+    `<polyline points="${points}" fill="none" stroke="#1f5fa8" stroke-width="2"/>` +
+    rows.map((r) => `<circle cx="${x(r.D)}" cy="${y(r.V)}" r="${r === res.max ? 5 : 2.5}" fill="${r === res.max ? '#b3261e' : '#1f5fa8'}"/>`).join('') +
+    `<text x="${mx + (anchor === 'end' ? -9 : 9)}" y="${y(res.V) - 8}" text-anchor="${anchor}" font-weight="600">maßgebend: ${fmt(res.V)} m³ bei ${label(res.max.D)}</text>` +
+    `<text x="4" y="13">V [m³]</text><text x="${W - R}" y="${H - 4}" text-anchor="end">Dauerstufe D</text></svg>`;
+}
+
+// --- Speichern und Teilen ---
+const FIELDS = ['As', 'kf', 'fZ', 'tmax', 'zmax'];
+const STORE = 'versickerung.v1';
+let restoring = false;
+const cells = (table) => [...$(table).tBodies[0].rows].map((tr) => [...tr.querySelectorAll('input')].map((i) => i.value));
+const readState = () => ({ fields: FIELDS.map((id) => $(id).value), areas: cells('areas'), rain: cells('rain') });
+function save() {
+  if (restoring) return;
+  try { localStorage.setItem(STORE, JSON.stringify(readState())); } catch { /* privater Modus */ }
+}
+function restore(state) {
+  restoring = true;
+  $('areas').tBodies[0].innerHTML = '';
+  $('rain').tBodies[0].innerHTML = '';
+  FIELDS.forEach((id, i) => ($(id).value = state.fields?.[i] ?? ''));
+  state.areas.slice(0, 200).forEach((a) => addArea(...a));
+  state.rain.slice(0, 200).forEach((r) => addRain(...r));
+  restoring = false;
+  calc();
+}
+
+// --- Regendaten einfügen ---
+function previewRain() {
+  const data = Core.parseRain($('rainText').value);
+  const keep = $('rainColumn').value;
+  $('rainColumn').replaceChildren(...data.columns.map((name, i) => new Option(name ? `${name} Jahre` : `${i + 1}. Spalte`, i)));
+  if (keep && keep < data.columns.length) $('rainColumn').value = keep;
+  $('rainInfo').textContent = data.rows.length
+    ? `${data.rows.length} Dauerstufen erkannt, ${data.columns.length} Spalte(n)${data.skipped ? `, ${data.skipped} Zeile(n) übersprungen` : ''}. Bitte mit dem Original vergleichen.`
+    : $('rainText').value.trim() ? 'Keine Dauerstufen erkannt. Steht die Dauer in der ersten Spalte?' : '';
+  return data;
+}
+function applyRain() {
+  const data = previewRain(), col = Number($('rainColumn').value || 0), mm = $('rainUnit').value === 'mm';
+  const rows = data.rows.filter((r) => r.values[col] != null);
+  if (!rows.length) return;
+  $('rain').tBodies[0].innerHTML = '';
+  for (const { D, values } of rows) {
+    const r = mm ? Core.spendeFromHeight(values[col], D) : values[col];
+    addRain(String(D).replace('.', ','), String(+r.toPrecision(5)).replace('.', ','));
+  }
+  calc();
+  $('rainInfo').textContent = `${rows.length} Dauerstufen übernommen.` + (mm ? ' Umgerechnet mit r = h · 10 000 / (D · 60).' : '');
+}
+
 function clearAll() {
   $('areas').tBodies[0].innerHTML = '';
   $('rain').tBodies[0].innerHTML = '';
-  ['As', 'kf', 'fZ', 'tmax'].forEach((id) => ($(id).value = ''));
+  FIELDS.forEach((id) => ($(id).value = ''));
   addArea();
   DEFAULT_DURATIONS.forEach((d) => addRain(d, ''));
   calc();
@@ -175,12 +402,26 @@ function example() {
   [...$('rain').tBodies[0].rows].forEach((tr, i) => (tr.querySelectorAll('input')[1].value = r[i]));
   calc();
 }
-['As', 'kf', 'fZ', 'tmax'].forEach((id) => ($(id).oninput = calc));
+FIELDS.forEach((id) => ($(id).oninput = calc));
 $('addArea').onclick = () => addArea();
 $('addRain').onclick = () => addRain();
 $('example').onclick = example;
 $('clear').onclick = clearAll;
-clearAll();
+$('rainText').oninput = previewRain;
+$('rainApply').onclick = applyRain;
+$('print').onclick = () => window.print();
+$('share').onclick = async () => {
+  const url = location.href.split('#')[0] + '#' + Core.encode(readState());
+  history.replaceState(null, '', url);
+  try { await navigator.clipboard.writeText(url); $('shareInfo').textContent = 'Link kopiert.'; }
+  catch { $('shareInfo').textContent = 'Der Link steht jetzt in der Adresszeile.'; }
+};
+const shared = location.hash.length > 1 ? Core.decode(location.hash.slice(1)) : null;
+let stored = null;
+try { stored = JSON.parse(localStorage.getItem(STORE)); } catch { /* kaputt oder gesperrt */ }
+if (shared) restore(shared);
+else if (stored && Array.isArray(stored.areas) && Array.isArray(stored.rain)) restore(stored);
+else clearAll();
 </script>
 </body>
 </html>
